@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Merry Christmas 3D</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            /* 深邃宇宙背景 */
+            background: radial-gradient(circle at center, #0b1026 0%, #000000 100%);
+            font-family: sans-serif;
+        }
+        canvas {
+            display: block;
+        }
+        .scene {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+    </style>
+</head>
+<body>
+    <div class="scene">
+        <canvas id="canvas"></canvas>
+    </div>
+
+    <script>
+        // === 核心逻辑开始 ===
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height;
+        
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // 缓动函数
+        function easeOutCubic(x) {
+            return 1 - Math.pow(1 - x, 3);
+        }
+
+        // 3D 旋转辅助
+        function rotatePoint(x, y, z, angleX, angleY, angleZ) {
+            let cos = Math.cos(angleX), sin = Math.sin(angleX);
+            let ny = y * cos - z * sin;
+            let nz = z * cos + y * sin;
+            y = ny; z = nz;
+
+            cos = Math.cos(angleY); sin = Math.sin(angleY);
+            let nx = x * cos - z * sin;
+            nz = z * cos + x * sin;
+            x = nx; z = nz;
+
+            cos = Math.cos(angleZ); sin = Math.sin(angleZ);
+            nx = x * cos - y * sin;
+            ny = y * cos + x * sin;
+            x = nx; y = ny;
+            return { x, y, z };
+        }
+
+        const focalLength = 800;
+
+        // 1. 树叶
+        const leaves = [];
+        const leafCount = 3000;
+        for (let i = 0; i < leafCount; i++) {
+            leaves.push({
+                t: Math.random(),
+                angle: Math.random() * Math.PI * 2,
+                speed: 0.0005 + Math.random() * 0.002,
+                size: Math.random() * 2,
+                color: `hsl(${120 + Math.random() * 40}, 80%, ${20 + Math.random() * 30}%)`,
+                sx: (Math.random() - 0.5) * 2000, // 散落位置
+                sy: (Math.random() - 0.5) * 2000,
+                sz: (Math.random() - 0.5) * 2000
+            });
+        }
+
+        // 2. 挂饰
+        const ornaments = [];
+        const ornamentCount = 60;
+        for (let i = 0; i < ornamentCount; i++) {
+            const type = Math.random();
+            let color = type > 0.6 ? '#ff3333' : (type > 0.3 ? '#ffd700' : '#33ccff');
+            ornaments.push({
+                t: 0.1 + Math.random() * 0.8,
+                angle: Math.random() * Math.PI * 2,
+                size: 4 + Math.random() * 3,
+                color: color,
+                sx: (Math.random() - 0.5) * 2000,
+                sy: (Math.random() - 0.5) * 2000,
+                sz: (Math.random() - 0.5) * 2000
+            });
+        }
+
+        // 3. 礼物 & 地面
+        const gifts = [];
+        const giftColors = ['#ff4d4d', '#00ffff', '#ffcc00', '#ff99cc'];
+        const groundParticles = [];
+        for(let i=0; i<200; i++) {
+            groundParticles.push({
+                angle: Math.random() * Math.PI * 2,
+                radius: 180 + Math.random() * 150,
+                speed: 0.001 + Math.random() * 0.002,
+                size: Math.random() * 2,
+                yOffset: Math.random() * 20
+            });
+        }
+
+        let rotation = 0;
+        let time = 0;
+        let introProgress = 0; // 聚合进度
+
+        function animate() {
+            time += 0.02;
+            rotation += 0.004;
+
+            // 聚合逻辑
+            if (introProgress < 1) {
+                introProgress += 0.008;
+            }
+            const easeVal = easeOutCubic(Math.min(introProgress, 1));
+            // 呼吸逻辑
+            const breath = introProgress >= 1 ? (1 + Math.sin(time * 1.5) * 0.03) : 1;
+
+            // 清空画布
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = 'rgba(0, 5, 10, 0.4)';
+            ctx.fillRect(0, 0, width, height);
+
+            const cx = width / 2;
+            const cy = height / 2 + 250;
+            const treeHeight = 650;
+            const baseRadius = 200;
+
+            // --- A. 树叶 ---
+            leaves.forEach(p => {
+                p.t -= p.speed;
+                if (p.t < 0) p.t = 1;
+
+                const curR = baseRadius * (1 - p.t) * breath;
+                const angle = p.angle + rotation + (p.t * 15);
+                const tx = Math.cos(angle) * curR;
+                const tz = Math.sin(angle) * curR;
+                const ty = -p.t * treeHeight * breath;
+
+                const x = p.sx + (tx - p.sx) * easeVal;
+                const y = p.sy + (ty - p.sy) * easeVal;
+                const z = p.sz + (tz - p.sz) * easeVal;
+
+                const scale = focalLength / (focalLength + z);
+
+                if (scale > 0) {
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(cx + x * scale, cy + y * scale, p.size * scale, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            // --- B. 挂饰 ---
+            ornaments.forEach(p => {
+                const curR = baseRadius * (1 - p.t) * breath;
+                const angle = p.angle + rotation;
+                
+                const tx = Math.cos(angle) * curR;
+                const tz = Math.sin(angle) * curR;
+                const ty = -p.t * treeHeight * breath;
+
+                const x = p.sx + (tx - p.sx) * easeVal;
+                const y = p.sy + (ty - p.sy) * easeVal;
+                const z = p.sz + (tz - p.sz) * easeVal;
+
+                const scale = focalLength / (focalLength + z);
+
+                if (scale > 0) {
+                    ctx.beginPath();
+                    ctx.fillStyle = p.color;
+                    ctx.arc(cx + x * scale, cy + y * scale, p.size * scale, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 高光
+                    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+                    ctx.beginPath();
+                    ctx.arc(cx + x * scale - 1*scale, cy + y * scale - 1*scale, p.size * 0.3 * scale, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            });
+
+            // --- C. 星星 ---
+            if (introProgress > 0.5) {
+                const topX = cx;
+                const startY = cy - 2000;
+                const endY = cy - treeHeight * breath;
+                const currentY = startY + (endY - startY) * easeVal;
+
+                ctx.globalAlpha = Math.max(0, (introProgress - 0.5) * 2);
+
+                const glowSize = 25 + Math.sin(time * 2) * 5;
+                const gradient = ctx.createRadialGradient(topX, currentY, 0, topX, currentY, glowSize);
+                gradient.addColorStop(0, "rgba(255, 255, 200, 0.6)");
+                gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(topX, currentY, glowSize, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = "40px Arial";
+                ctx.fillStyle = "#fff";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = "#ffd700";
+                ctx.fillText("★", topX, currentY);
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = 1;
+            }
+
+            // --- D. 地面 ---
+            ctx.globalCompositeOperation = 'lighter';
+            groundParticles.forEach(p => {
+                p.angle += p.speed;
+                const currentRadius = p.radius * easeVal;
+                const x = Math.cos(p.angle) * currentRadius;
+                const z = Math.sin(p.angle) * currentRadius;
+                const scale = focalLength / (focalLength + z);
+                const x2d = cx + x * scale;
+                const y2d = cy + (50 - p.yOffset) * scale;
+
+                ctx.fillStyle = `rgba(200, 230, 255, ${0.3 * easeVal})`;
+                ctx.beginPath();
+                ctx.arc(x2d, y2d, p.size * scale, 0, Math.PI*2);
+                ctx.fill();
+            });
+            ctx.globalCompositeOperation = 'source-over';
+
+            // --- E. 3D 礼物 ---
+            if (introProgress >= 0.95 && Math.random() < 0.02) {
+                gifts.push({
+                    angle: Math.random() * Math.PI * 2,
+                    height: Math.random() * 150,
+                    radius: 40,
+                    outSpeed: 2.5 + Math.random() * 2,
+                    rotX: Math.random() * Math.PI,
+                    rotY: Math.random() * Math.PI,
+                    rotSpeed: 0.05,
+                    color: giftColors[Math.floor(Math.random() * giftColors.length)]
+                });
+            }
+
+            for (let i = gifts.length - 1; i >= 0; i--) {
+                const g = gifts[i];
+                g.radius += g.outSpeed;
+                g.height -= 1;
+                g.rotX += g.rotSpeed;
+                g.rotY += g.rotSpeed;
+
+                const worldX = Math.cos(g.angle) * g.radius;
+                const worldZ = Math.sin(g.angle) * g.radius;
+                const worldY = -g.height;
+
+                const scale = focalLength / (focalLength + worldZ);
+                
+                if (g.radius > 1000 || scale < 0) {
+                    gifts.splice(i, 1);
+                    continue;
+                }
+
+                const cx2d = cx + worldX * scale;
+                const cy2d = cy + worldY * scale - 100;
+                
+                const size = 25;
+                // 3D 顶点
+                const vertices = [
+                    {x:-1, y:-1, z:-1}, {x:1, y:-1, z:-1}, {x:1, y:1, z:-1}, {x:-1, y:1, z:-1},
+                    {x:-1, y:-1, z:1},  {x:1, y:-1, z:1},  {x:1, y:1, z:1},  {x:-1, y:1, z:1}
+                ];
+                const edges = [
+                    [0,1], [1,2], [2,3], [3,0],
+                    [4,5], [5,6], [6,7], [7,4],
+                    [0,4], [1,5], [2,6], [3,7]
+                ];
+
+                ctx.beginPath();
+                ctx.strokeStyle = g.color;
+                ctx.lineWidth = 2 * scale;
+                
+                const projected = vertices.map(v => {
+                    let vx = v.x * size;
+                    let vy = v.y * size;
+                    let vz = v.z * size;
+                    const r = rotatePoint(vx, vy, vz, g.rotX, g.rotY, 0);
+                    return {
+                        x: cx2d + r.x * scale,
+                        y: cy2d + r.y * scale
+                    };
+                });
+
+                edges.forEach(edge => {
+                    const p1 = projected[edge[0]];
+                    const p2 = projected[edge[1]];
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                });
+                ctx.stroke();
+
+                ctx.fillStyle = g.color;
+                ctx.globalAlpha = 0.15;
+                ctx.beginPath();
+                ctx.arc(cx2d, cy2d, size * 0.5 * scale, 0, Math.PI*2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
